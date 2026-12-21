@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cazadores</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#111827; color:#e5e7eb; margin:0; padding:20px; }
+    .caja { max-width:460px; margin:40px auto; background:#1f2937; padding:24px; border-radius:12px; }
+    input, button { width:100%; padding:10px; margin:6px 0; border-radius:8px; border:none; box-sizing:border-box; font-size:16px; }
+    button { background:#2563eb; color:#fff; cursor:pointer; }
+    .error { color:#f87171; min-height:20px; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+    td, th { padding:6px; border-bottom:1px solid #374151; text-align:left; }
+    .oculto { display:none; }
+  </style>
+</head>
+<body>
+  <div class="caja" id="login">
+    <h2>Cazadores</h2>
+    <input id="email" type="email" placeholder="Correo">
+    <input id="pass" type="password" placeholder="Contraseña">
+    <button id="btnLogin">Entrar</button>
+    <div class="error" id="error"></div>
+  </div>
+
+  <div class="caja oculto" id="panel">
+    <h2 id="saludo"></h2>
+    <div id="ficha"></div>
+    <div id="lista"></div>
+    <button id="btnSalir">Salir</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBa9N9RLGLA1gRCFGeG21dsmgqepJFTVVI",
+      authDomain: "cazadores-6cd67.firebaseapp.com",
+      databaseURL: "https://cazadores-6cd67-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "cazadores-6cd67",
+      storageBucket: "cazadores-6cd67.firebasestorage.app",
+      messagingSenderId: "413788921407",
+      appId: "1:413788921407:web:dce49116b7c3502ec8e28a"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const $ = id => document.getElementById(id);
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+
+    $("btnLogin").onclick = async () => {
+      $("error").textContent = "";
+      try {
+        await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value);
+      } catch (e) {
+        $("error").textContent = "Error: " + e.code;
+      }
+    };
+
+    $("btnSalir").onclick = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        $("login").classList.remove("oculto");
+        $("panel").classList.add("oculto");
+        return;
+      }
+      $("login").classList.add("oculto");
+      $("panel").classList.remove("oculto");
+
+      try {
+        const snap = await get(ref(db, "usuarios/" + user.uid));
+        if (!snap.exists()) {
+          $("saludo").textContent = "Sin ficha";
+          $("ficha").textContent = "Tu usuario no tiene registro en usuarios/" + user.uid;
+          return;
+        }
+        const u = snap.val();
+        $("saludo").textContent = "Hola, " + u.nombre;
+        $("ficha").innerHTML =
+          `<p>Grupo: <b>${esc(u.grupo)}</b><br>Rango: <b>${esc(u.rango)}</b><br>` +
+          `Misiones: <b>${esc(u.misiones)}</b><br>Estado: <b>${esc(u.estado)}</b><br>Rol: <b>${esc(u.rol)}</b></p>`;
+
+        if (u.rol === "super" || u.rol === "admin") {
+          try {
+            const todos = await get(ref(db, "usuarios"));
+            let filas = "";
+            todos.forEach(h => {
+              const v = h.val();
+              filas += `<tr><td>${esc(v.nombre)}</td><td>${esc(v.grupo)}</td><td>${esc(v.rango)}</td><td>${esc(v.estado)}</td><td>${esc(v.rol)}</td></tr>`;
+            });
+            $("lista").innerHTML = "<h3>Usuarios</h3><table><tr><th>Nombre</th><th>Grupo</th><th>Rango</th><th>Estado</th><th>Rol</th></tr>" + filas + "</table>";
+          } catch (e) {
+            $("lista").textContent = "No se pudo leer la lista: " + e.code;
+          }
+        }
+      } catch (e) {
+        $("ficha").textContent = "Error leyendo datos: " + e.message;
+      }
+    });
+  </script>
+</body>
+</html>
